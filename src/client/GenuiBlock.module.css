@@ -878,6 +878,19 @@ img.mediaPlayer { aspect-ratio: 16 / 9; object-fit: cover; background: var(--dsl
   min-width: 6em;
   vertical-align: top;
 }
+/* Per-column wrap (fork): the reader switches wrapping on a single column from
+   its header, so the table must stop sizing itself by `max-content` — that
+   still measures the widest unbroken row and would leave the switched column
+   as wide as its longest line. Everything the reader did not switch keeps the
+   #326 nowrap data voice, and a still-too-wide grid keeps the wrapper scroll. */
+.tableColWrap > .table { width: auto; min-width: 100%; table-layout: auto; }
+.tableColWrap > .table th.colWrapOn:not(.tdMultiline):not(.tdCode),
+.tableColWrap > .table td.colWrapOn:not(.tdMultiline):not(.tdCode) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  vertical-align: top;
+}
 /* The first column is the row's name: give it the weight of a label so a
    table reads as "these rows, these values" instead of a uniform grid. */
 .table td:first-child { font-weight: 600; }
@@ -998,6 +1011,34 @@ img.mediaPlayer { aspect-ratio: 16 / 9; object-fit: cover; background: var(--dsl
 .table th[aria-sort]:not([aria-sort="none"]) .thSort { color: var(--dsw-alias-label-primary); }
 .thSortMark { color: var(--dsl-g-accent); }
 .thSort:focus-visible { outline: 2px solid var(--dsl-g-accent); outline-offset: 1px; border-radius: var(--dsl-g-radius-control); }
+
+/* Per-column wrap switch (fork). The header keeps its sort button and gains a
+   small toggle beside it; the toggle is invisible until the header is hovered
+   or the column is already wrapped, so an untouched table still reads as a
+   plain data grid. */
+.thInner { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.thWrapBtn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsl-g-radius-control);
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dsl-g-dur-fast), color var(--dsl-g-dur-fast), background-color var(--dsl-g-dur-fast);
+}
+.table th:hover .thWrapBtn,
+.thWrapBtn:focus-visible,
+.thWrapBtn[data-on] { opacity: 1; }
+.thWrapBtn:hover { background: var(--dsl-g-hover); color: var(--dsw-alias-label-primary); }
+.thWrapBtn[data-on] { color: var(--dsl-g-accent); }
+.thWrapBtn:focus-visible { outline: 2px solid var(--dsl-g-accent); outline-offset: 1px; }
 
 /* Chart skeleton: plot area with baseline + 25/50/75% gridlines, category
    labels in their own row below the axis (they must never cross the lines). */

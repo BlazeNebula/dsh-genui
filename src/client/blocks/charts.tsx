@@ -26,6 +26,41 @@ import { tableCellText, tableToCsv, tableToMarkdown } from '../table-export.ts'
 
 type TableCell = GenuiTable['rows'][number][number]
 
+/* Per-column wrap switches (our fork, not upstream). The model's `wrap: true`
+   is an all-or-nothing content decision; this is the reader's own view choice,
+   so it lives in localStorage keyed by the table's shape instead of in the
+   fence. Keying by header + first row keeps the choice attached to "this
+   table" across streaming re-renders without needing an id in the spec. */
+const COL_WRAP_STORE = 'dsh-genui:col-wrap:'
+
+function tableWrapKey(columns: readonly TableCell[], rows: readonly GenuiTable['rows'][number][]): string {
+  const raw = `${columns.map(c => tableCellText(c)).join('\u0001')}\u0002${(rows[0] ?? []).map(c => tableCellText(c)).join('\u0001')}`
+  let hash = 5381
+  for (let i = 0; i < raw.length; i++) hash = ((hash << 5) + hash + raw.charCodeAt(i)) >>> 0
+  return hash.toString(36)
+}
+
+function readColWrap(key: string): ReadonlySet<number> {
+  try {
+    const raw = globalThis.localStorage?.getItem(COL_WRAP_STORE + key)
+    if (raw === null || raw === undefined) return new Set()
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return new Set()
+    return new Set(parsed.filter((v): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0))
+  } catch {
+    return new Set()
+  }
+}
+
+function writeColWrap(key: string, cols: ReadonlySet<number>): void {
+  try {
+    if (cols.size === 0) globalThis.localStorage?.removeItem(COL_WRAP_STORE + key)
+    else globalThis.localStorage?.setItem(COL_WRAP_STORE + key, JSON.stringify([...cols]))
+  } catch {
+    // Storage refused (private mode, quota): the switch still works for this render.
+  }
+}
+
 export const CHART_COLORS = [
   'var(--dsw-static-deepseek-400)',
   'var(--dsw-static-green-400)',
@@ -252,6 +287,8 @@ export const TableNode = memo(function TableNode({ node, renderDetail, filterVal
   const [sort, setSort] = useState<{ col: number; dir: 1 | -1 } | null>(null)
   const [collapsed, setCollapsed] = useState<ReadonlySet<number>>(() => new Set())
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set())
+  const colWrapKey = useMemo(() => tableWrapKey(columns, rows), [columns, rows])
+  const [colWrap, setColWrap] = useState<ReadonlySet<number>>(() => readColWrap(colWrapKey))
 
   const compare = (a: GenuiTable['rows'][number], b: GenuiTable['rows'][number], col: number, dir: 1 | -1): number => {
     const an = parseSortableNumber(a[col])
@@ -331,6 +368,13 @@ export const TableNode = memo(function TableNode({ node, renderDetail, filterVal
       ? prev.dir === 1 ? { col: i, dir: -1 } : null
       : { col: i, dir: 1 })
   }
+  const toggleColumnWrap = (i: number): void => {
+    const next = new Set(colWrap)
+    if (next.has(i)) next.delete(i)
+    else next.add(i)
+    setColWrap(next)
+    writeColWrap(colWrapKey, next)
+  }
   // Optional 合计 footer: sums every numeric column (section headers excluded).
   const totals = columns.map((_c, j) => {
     if (!numeric[j]) return null
@@ -358,7 +402,7 @@ export const TableNode = memo(function TableNode({ node, renderDetail, filterVal
     return (
       <td
         key={j}
-        className={[numeric[j] || type === 'num' ? css.tdNum : undefined, wrap]
+        className={[numeric[j] || type === 'num' ? css.tdNum : undefined, wrap, colWrap.has(j) ? css.colWrapOn : undefined]
           .filter(part => part !== undefined)
           .join(' ') || undefined}
       >
@@ -383,25 +427,60 @@ export const TableNode = memo(function TableNode({ node, renderDetail, filterVal
   }
 
   return (
-    <div className={`${css.tableWrap}${node.wrap === true ? ` ${css.tableWrapProse}` : ''}`}>
+    <div className={`${css.tableWrap}${node.wrap === true ? ` ${css.tableWrapProse}` : ''}${colWrap.size > 0 ? ` ${css.tableColWrap}` : ''}`}>
       {node.export === true && <TableExportChips columns={columns} rows={rows} />}
       <table className={css.table}>
         <thead>
           <tr>
-            {columns.map((c, i) => (
-              <th
-                key={i}
-                className={[numeric[i] ? css.thNum : undefined, cellWrapClass(c)]
-                  .filter(part => part !== undefined)
-                  .join(' ') || undefined}
-                aria-sort={sort !== null && sort.col === i ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}
-              >
-                <button type="button" className={css.thSort} onClick={() => clickHeader(i)}>
-                  {renderInline(c, false)}
-                  {sort !== null && sort.col === i && <span className={css.thSortMark} aria-hidden>{sort.dir === 1 ? ' ▲' : ' ▼'}</span>}
-                </button>
-              </th>
-            ))}
+            {columns.map((c, i) => {
+              // Per-column wrap switch (fork): the reader decides which column
+              // wraps, so a long-text column stops widening the whole grid.
+              // `table.wrap: true` already means "every cell wraps", so the
+              // per-column control has nothing to add there.
+              const wrapped = colWrap.has(i)
+              return (
+                <th
+                  key={i}
+                  className={[numeric[i] ? css.thNum : undefined, cellWrapClass(c), wrapped ? css.colWrapOn : undefined]
+                    .filter(part => part !== undefined)
+                    .join(' ') || undefined}
+                  aria-sort={sort !== null && sort.col === i ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}
+                >
+                  <span className={css.thInner}>
+                    <button type="button" className={css.thSort} onClick={() => clickHeader(i)}>
+                      {renderInline(c, false)}
+                      {sort !== null && sort.col === i && <span className={css.thSortMark} aria-hidden>{sort.dir === 1 ? ' ▲' : ' ▼'}</span>}
+                    </button>
+                    {node.wrap === true ? null : (
+                      <button
+                        type="button"
+                        className={css.thWrapBtn}
+                        data-on={wrapped ? 'true' : undefined}
+                        aria-pressed={wrapped}
+                        aria-label={tr(wrapped ? 'block.table.unwrapColumn' : 'block.table.wrapColumn', {
+                          label: tableCellText(c).replace(/\[([^\]]+)\]\([^)]+\)/g, '$1'),
+                        })}
+                        onClick={event => {
+                          event.stopPropagation()
+                          toggleColumnWrap(i)
+                        }}
+                      >
+                        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden focusable="false">
+                          <path
+                            d="M1.5 2.4h9M1.5 6h6.2a1.55 1.55 0 0 1 0 3.1H5.1M6.7 7.7 5 9.45l1.7 1.75"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </button>
+                    )}
+                  </span>
+                </th>
+              )
+            })}
           </tr>
         </thead>
         <tbody>
