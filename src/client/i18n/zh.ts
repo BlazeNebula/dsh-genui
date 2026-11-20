@@ -309,6 +309,8 @@ export const ZH: Record<keyof typeof EN, string> = {
   'block.table.collapseDetails': '收起 {label} 的明细',
   'block.table.expandGroup': '展开分组 {label}',
   'block.table.collapseGroup': '收起分组 {label}',
+  'block.table.wrapColumn': '让 {label} 列自动换行',
+  'block.table.unwrapColumn': '让 {label} 列不再换行',
   'block.total': '合计',
   'block.filteredRows': '筛选后 {visible} / {total} 行',
   'block.filterMatch': '匹配 {shown} / {total} 项',

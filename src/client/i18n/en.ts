@@ -314,6 +314,8 @@ export const EN = {
   'block.table.collapseDetails': 'Collapse details for {label}',
   'block.table.expandGroup': 'Expand group {label}',
   'block.table.collapseGroup': 'Collapse group {label}',
+  'block.table.wrapColumn': 'Wrap the {label} column',
+  'block.table.unwrapColumn': 'Stop wrapping the {label} column',
   'block.total': 'Total',
   'block.filteredRows': '{visible} / {total} rows after filtering',
   'block.filterMatch': '{shown} / {total} matched',
